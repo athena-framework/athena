@@ -1,0 +1,8 @@
+project: dependency-injection
+kind: Fixed
+body: Fix untyped ADI.bind bindings not being applied on Crystal >1.23.0-dev
+time: 2026-12-06T09:29:54.45488224-05:00
+custom:
+    Author: George Dietrich
+    PR: "793"
+    Username: blacksmoke16
