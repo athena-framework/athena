@@ -137,7 +137,7 @@ class Athena::Console::Input::Option
   end
 
   # Sets the default value of `self`.
-  def default=(default = nil) : Nil
+  def default=(default) : Nil
     raise ACON::Exception::Logic.new "Cannot set a default value when using Value::NONE mode." if @value_mode.none? && !default.nil?
 
     if @value_mode.is_array?
