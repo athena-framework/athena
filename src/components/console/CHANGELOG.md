@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.1] - 2026-12-25
+
+### Fixed
+
+- Fix setter methods incorrectly having default values ([#796]) (George Dietrich) <!-- blacksmoke16 -->
+
+[0.5.1]: https://github.com/athena-framework/console/releases/tag/v0.5.1
+[#796]: https://github.com/athena-framework/athena/pull/796
+
 ## [0.5.0] - 2026-10-18
 
 ### Changed
