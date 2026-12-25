@@ -271,7 +271,7 @@ class Athena::HTTP::Response
 
   # Updates the `last-modified` header to the provided *time*.
   # Removes the header if *time* is `nil`.
-  def last_modified=(time : Time? = nil) : self
+  def last_modified=(time : Time?) : self
     if time.nil?
       @headers.delete "last-modified"
       return self

@@ -1,0 +1,8 @@
+project: console
+kind: Fixed
+body: Fix setter methods incorrectly having default values
+time: 2026-12-25T12:59:40.077041276-05:00
+custom:
+    Author: George Dietrich
+    PR: "796"
+    Username: blacksmoke16

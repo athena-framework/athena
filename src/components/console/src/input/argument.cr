@@ -75,7 +75,7 @@ class Athena::Console::Input::Argument
   end
 
   # Sets the default value of `self`.
-  def default=(default = nil)
+  def default=(default)
     raise ACON::Exception::Logic.new "Cannot set a default value when the argument is required." if @mode.required? && !default.nil?
 
     if @mode.is_array?
