@@ -17,6 +17,7 @@ jobs:
       updated_shards: ${{ steps.subtree-sync.outputs.updated_shards }}
       kind_docs: ${{ steps.subtree-sync.outputs.kind_docs }}
       kind_release: ${{ steps.subtree-sync.outputs.kind_release }}
+      kind_patch: ${{ steps.subtree-sync.outputs.kind_patch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,14 +57,17 @@ jobs:
 
           IS_KIND_DOCUMENTATION=$([ "null" != "$(jq 'index("kind:documentation")' <<< $PR_LABELS)" ] && echo "true" || echo "false")
           IS_KIND_RELEASE=$([ "null" != "$(jq 'index("kind:release")' <<< $PR_LABELS)" ] && echo "true" || echo "false")
+          IS_KIND_PATCH=$([ "null" != "$(jq 'index("kind:patch")' <<< $PR_LABELS)" ] && echo "true" || echo "false")
 
           echo "kind_docs=$IS_KIND_DOCUMENTATION" >> "$GITHUB_OUTPUT"
           echo "kind_release=$IS_KIND_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "kind_patch=$IS_KIND_PATCH" >> "$GITHUB_OUTPUT"
 
+  # Releases each changed shard: everything in `master` for PRs with the `kind:release` label, or only the PRs in the new changelog version for `kind:patch`.
   release:
     needs:
       - sync
-    if: needs.sync.outputs.updated_shards != '[]' && needs.sync.outputs.kind_release == 'true'
+    if: needs.sync.outputs.updated_shards != '[]' && (needs.sync.outputs.kind_release == 'true' || needs.sync.outputs.kind_patch == 'true')
     strategy:
       fail-fast: false
       matrix:
@@ -72,6 +76,7 @@ jobs:
     secrets: inherit
     with:
       shard: ${{ matrix.shard }}
+      patch: ${{ needs.sync.outputs.kind_patch == 'true' }}
 
   # Trigger a re-build of the docs after all shards were released.
   build-docs:

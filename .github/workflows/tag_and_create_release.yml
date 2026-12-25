@@ -5,12 +5,20 @@ on:
         description: 'Name of the shard to release'
         type: string
         required: true
+      patch:
+        description: 'Only release the PRs in the latest changelog version on top of the previous release'
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       shard:
         description: 'Name of the shard to release'
         type: string
         required: true
+      patch:
+        description: 'Only release the PRs in the latest changelog version on top of the previous release'
+        type: boolean
+        default: false
 
 jobs:
   tag-and-create-release:
@@ -24,6 +32,7 @@ jobs:
           repository: athena-framework/${{ inputs.shard }}
           ssh-key: ${{ secrets.ATHENA_BOT_SSH_PRIV_KEY }}
           path: shard
+          fetch-depth: 0 # Required to find the commits of a patch release
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: root
@@ -37,26 +46,67 @@ jobs:
         run: |
           TAG=$(changie latest --project "${{ inputs.shard }}" | cut -d'/' -f2)
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-      - name: Tag release
+      - name: Ensure there are no unreleased changes
+        if: ${{ !inputs.patch }}
+        working-directory: root
+        run: |
+          if grep -lx "project: ${{ inputs.shard }}" .changes/unreleased/*.yaml; then
+            echo "::error::${{ inputs.shard }} has unreleased changes that are missing from its changelog. Was this meant to be a patch release?"
+            exit 1
+          fi
+      - name: Configure git
         working-directory: shard
         run: |
-          set -euo pipefail
-
           git config gpg.format ssh
           git config user.signingkey "${{ vars.BOT_USER_SIGNING_KEY }}"
           git config user.name "${{ vars.BOT_USER_NAME }}"
           git config user.email "${{ vars.BOT_USER_EMAIL }}"
+      # The `docs` branch is the previous release plus documentation fixes, so the patch release is built on top of it.
+      - name: Cherry pick patch release
+        if: inputs.patch
+        working-directory: shard
+        env:
+          TAG: ${{ steps.current-release.outputs.tag }}
+        run: |
+          set -euo pipefail
+
+          PRS=$(grep -oP '^\[#\K\d+' "../root/.changes/${{ inputs.shard }}/$TAG.md")
+          FIX_COMMITS=$(git log --reverse --format='%H %s' origin/docs..origin/master | grep -E "#($(paste -sd'|' <<< "$PRS"))\)$" | cut -d' ' -f1) || true
+
+          if [ "$(wc -w <<< "$FIX_COMMITS")" -ne "$(wc -w <<< "$PRS")" ]; then
+            echo "::error::Expected one commit for each of these PRs:" $PRS "but found:" $FIX_COMMITS
+            exit 1
+          fi
+
+          RELEASE_COMMIT=$(git log -1 --format=%H -S"version: ${TAG#v}" origin/master -- shard.yml)
+
+          if [ -z "$RELEASE_COMMIT" ]; then
+            echo "::error::Could not find the commit that bumped the version to $TAG"
+            exit 1
+          fi
+
+          git switch docs
+          git cherry-pick $FIX_COMMITS $RELEASE_COMMIT
+      - name: Tag release
+        working-directory: shard
+        run: |
+          set -euo pipefail
 
           # Convert from GH repo name format into human readable format
           SHARD_NAME=$(echo "${{ inputs.shard }}" | tr '-' ' ' | sed -e 's/\b./\u\0/g')
           MESSAGE="Athena $SHARD_NAME ${{ steps.current-release.outputs.tag }}"
 
           git tag -asm "$MESSAGE" ${{ steps.current-release.outputs.tag }}
-          git push --quiet origin ${{ steps.current-release.outputs.tag }}
 
-          # Be sure to reset `docs` branch back to current state of `master` as a release assumes the previously cherry-picked commits are now inherently included
-          git branch --quiet --force docs master
-          git push --quiet origin docs --force
+          if [ "${{ inputs.patch }}" = "true" ]; then
+            git push --quiet --atomic origin docs ${{ steps.current-release.outputs.tag }}
+          else
+            git push --quiet origin ${{ steps.current-release.outputs.tag }}
+
+            # Be sure to reset `docs` branch back to current state of `master` as a release assumes the previously cherry-picked commits are now inherently included
+            git branch --quiet --force docs master
+            git push --quiet origin docs --force
+          fi
       - name: Create Release
         working-directory: root
         env:

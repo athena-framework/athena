@@ -94,6 +94,21 @@ change:
 batch project version='patch':
     changie batch --project {{ project }} {{ version }}
 
+# Batch only the change files of the provided PRs into a patch version changelog
+[group('administrative')]
+batch-patch project +prs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    # Kinds are capitalized, so this does not match projects that share a prefix, e.g. `http` and `http-kernel`.
+    FILES=$(grep -lE 'PR: "({{ replace(prs, ' ', '|') }})"' .changes/unreleased/{{ project }}-[A-Z]*.yaml)
+
+    # Changie batches every file in `unreleasedDir`, so point it at a directory with only the selected ones.
+    mkdir .changes/selected
+    mv $FILES .changes/selected/
+    CHANGIE_CONFIG_PATH=<(sed 's/^unreleasedDir: .*/unreleasedDir: selected/' .changie.yaml) changie batch --project {{ project }} patch
+    rmdir .changes/selected
+
 # Merge pending changelogs into CHANGELOG.md
 [group('administrative')]
 merge:
